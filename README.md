@@ -1,6 +1,8 @@
 # IT Helpdesk Ticket System
 Raise tickets, set priority, assign them and track status. Built with FastAPI, SQLite and Docker.
 
+![CI](https://github.com/MythiliMavadidurai/Helpdesk-system/actions/workflows/ci.yml/badge.svg)
+
 ## Run
     python -m venv venv
     venv\Scripts\activate          # Mac/Linux: source venv/bin/activate
