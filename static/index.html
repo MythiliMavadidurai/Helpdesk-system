@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IT Helpdesk</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;background:#eef1f8;color:#1b2440}
+header{background:linear-gradient(120deg,#1e2a78,#4f46e5);color:#fff;padding:1.5rem 1rem 3.5rem}
+header div,main{max-width:68rem;margin:auto} h1{margin:0}
+main{padding:0 1rem 2rem;margin-top:-2.2rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:1rem}
+.card,.panel{background:#fff;border-radius:12px;box-shadow:0 4px 14px #1e2a781a;padding:1rem}
+.card b{display:block;font-size:2rem;color:#4f46e5}
+.panel{margin-top:1rem;overflow-x:auto}
+form,.filters{display:flex;flex-wrap:wrap;gap:.6rem}
+input,select,button{font:inherit;padding:.5rem .7rem;border:1px solid #ccd2e3;border-radius:8px;background:#fff;color:inherit}
+form input{flex:1;min-width:12rem}
+button{background:#4f46e5;border-color:#4f46e5;color:#fff;font-weight:600;cursor:pointer}
+table{width:100%;border-collapse:collapse;margin-top:.8rem}
+th,td{text-align:left;padding:.6rem;border-bottom:1px solid #edf0f7}
+small{display:block;color:#66708a}
+.badge{padding:.2rem .6rem;border-radius:99px;font-size:.85rem;background:#e7f7ee;color:#116b3a}
+.High{background:#fde8e8;color:#a11212}.Medium{background:#fff2d6;color:#8a5a00}
+</style>
+</head>
+<body>
+<header><div><h1>IT Helpdesk</h1><p>Raise, assign and track support tickets</p></div></header>
+<main>
+  <section class="cards" id="stats"></section>
+  <section class="panel"><h2>New ticket</h2>
+    <form id="new">
+      <input name="title" placeholder="Issue title" minlength="3" maxlength="100" required>
+      <input name="description" placeholder="Details" maxlength="1000">
+      <select name="priority" aria-label="Priority"><option>Low</option><option selected>Medium</option><option>High</option></select>
+      <button>Raise ticket</button>
+    </form>
+  </section>
+  <section class="panel">
+    <div class="filters">
+      <input id="search" type="search" placeholder="Search issue or person">
+      <select id="filter" aria-label="Filter by status"><option value="">All statuses</option><option>Open</option><option>In Progress</option><option>Resolved</option><option>Closed</option></select>
+    </div>
+    <table>
+      <thead><tr><th>ID</th><th>Issue</th><th>Priority</th><th>Status</th><th>Assigned to</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+</main>
+<script>
+const STATUSES = ["Open", "In Progress", "Resolved", "Closed"];
+const $ = id => document.getElementById(id);
+let tickets = [];
+const el = (tag, text, cls) => {
+  const node = document.createElement(tag);
+  node.textContent = text ?? "";
+  if (cls) node.className = cls;
+  return node;
+};
+
+async function send(url, method, data) {
+  const res = await fetch(url, {method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
+  if (!res.ok) alert("Could not save");
+  await load();
+  return res.ok;
+}
+
+async function load() {
+  tickets = await (await fetch("/tickets")).json();
+  const counts = [["Total", tickets.length], ...STATUSES.map(s => [s, tickets.filter(t => t.status === s).length])];
+  $("stats").replaceChildren(...counts.map(([label, n]) => {
+    const card = el("div", "", "card");
+    card.append(el("b", n), label);
+    return card;
+  }));
+  draw();
+}
+
+function draw() {
+  const q = $("search").value.toLowerCase(), f = $("filter").value;
+  const shown = tickets.filter(t => (!f || t.status === f) && (t.title + " " + t.assignee).toLowerCase().includes(q));
+  $("rows").replaceChildren(...shown.map(t => {
+    const tr = el("tr");
+    const cell = (...items) => { const td = el("td"); td.append(...items); tr.append(td); };
+    const status = el("select");
+    STATUSES.forEach(s => status.add(new Option(s, s, false, s === t.status)));
+    status.onchange = () => send("/tickets/" + t.id, "PATCH", {status: status.value});
+    const who = el("input");
+    who.value = t.assignee;
+    who.placeholder = "Unassigned";
+    who.onchange = () => send("/tickets/" + t.id, "PATCH", {assignee: who.value});
+    cell("#" + t.id);
+    cell(el("strong", t.title), el("small", t.description));
+    cell(el("span", t.priority, "badge " + t.priority));
+    cell(status);
+    cell(who);
+    return tr;
+  }));
+}
+
+$("new").onsubmit = async e => {
+  e.preventDefault();
+  if (await send("/tickets", "POST", Object.fromEntries(new FormData(e.target)))) e.target.reset();
+};
+$("search").oninput = draw;
+$("filter").onchange = draw;
+load();
+</script>
+</body>
+</html>
